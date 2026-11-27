@@ -9,18 +9,35 @@ Bushmaster is a background-running Rust service that scans Solana DeFi liquidity
 - Startup rejects `live = true`.
 - Quotes are indicative; fees, latency, price impact, failed transactions, and MEV can erase apparent profit.
 
-## Run
+## Start and stop on Windows
 
-1. Copy `bushmaster.example.toml` to `bushmaster.toml`.
-2. Set `api_key` under `[jupiter]` in your local config. If set, the `BUSHMASTER_JUPITER_API_KEY` environment variable takes precedence.
-3. Run `cargo run --release -- --config bushmaster.toml`.
-4. Open `http://127.0.0.1:9187/health` or `/opportunities`.
+Open PowerShell in the Bushmaster folder. On first run, copy the example config:
+
+```powershell
+Copy-Item .\bushmaster.example.toml .\bushmaster.toml
+```
+
+Set `api_key` under `[jupiter]` in `bushmaster.toml`. The `BUSHMASTER_JUPITER_API_KEY` environment variable takes precedence when set.
+
+From a GitHub checkout with Rust and Cargo installed, build and start Bushmaster:
+
+```powershell
+cargo run --release --locked -- --config .\bushmaster.toml
+```
+
+If you have the locally installed executable, start it with:
+
+```powershell
+.\bin\bushmaster.exe --config .\bushmaster.toml
+```
+
+Open [health](http://127.0.0.1:9187/health) to check scan and error counts or [opportunities](http://127.0.0.1:9187/opportunities) to view recent results. To stop Bushmaster, press **Ctrl+C** in the PowerShell window where it is running.
 
 Keep the API key in the Git-ignored `bushmaster.toml` and keep that plaintext file private. Put public Solana program addresses under `[program_ids]` as named entries. The scanner loads this section for future direct integrations. Current routing still uses Jupiter.
 
 ## Background operation on Windows
 
-Build with `cargo build --release`, then use Task Scheduler to run `target\\release\\bushmaster.exe --config bushmaster.toml` at startup under a dedicated, low-privilege account. Set the task working directory to the Bushmaster folder and enable restart on failure.
+Build with `cargo build --release --locked`, then set up Task Scheduler to run `target\release\bushmaster.exe --config bushmaster.toml` at startup. Set the task working directory to the Bushmaster folder. To stop a scheduled instance, select the task and choose **End**. Choose **Disable** to prevent future scheduled launches.
 
 ## Roadmap before live funds
 
