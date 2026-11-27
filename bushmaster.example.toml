@@ -1,0 +1,26 @@
+log_filter = "bushmaster=info"
+[http]
+bind = "127.0.0.1:9187"
+[trading]
+live = false
+poll_interval_ms = 5000
+max_consecutive_scan_errors = 5
+min_profit_bps = 15
+max_trade_lamports = 100000000
+max_daily_loss_lamports = 10000000
+[jupiter]
+# Set api_key in your local bushmaster.toml.
+# api_key = "your-jupiter-api-key"
+base_url = "https://api.jup.ag/swap/v1"
+slippage_bps = 10
+excluded_dexes = []
+
+[program_ids]
+# Add public Solana program addresses for future direct integrations.
+# venue_name = "public-program-address"
+
+[[markets]]
+name = "SOL-USDC"
+input_mint = "So11111111111111111111111111111111111111112"
+output_mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+amount = 10000000
