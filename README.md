@@ -19,6 +19,22 @@ Copy-Item .\bushmaster.example.toml .\bushmaster.toml
 
 Set `api_key` under `[jupiter]` in `bushmaster.toml`. The `BUSHMASTER_JUPITER_API_KEY` environment variable takes precedence when set.
 
+### Configure Alchemy Yellowstone
+
+In your local `bushmaster.toml`, fill in the existing `[yellowstone]` section or add it once if you are upgrading. Use the API key from your Alchemy Solana app as `x_token`. The endpoint contains only the hostname, and Bushmaster sends the key in the gRPC `x-token` header. [Alchemy Yellowstone quickstart](https://www.alchemy.com/docs/reference/yellowstone-grpc-quickstart)
+
+```toml
+[yellowstone]
+endpoint = "https://solana-mainnet.streaming.alchemy.com"
+x_token = "your-alchemy-api-key"
+```
+
+Keep both API keys in the Git-ignored local config. Leave the token blank in `bushmaster.example.toml` and restart Bushmaster after editing the local config.
+
+New processed Yellowstone slots trigger scans. `trading.poll_interval_ms` sets the minimum time between scan batches. Jupiter still supplies the quotes. Scans pause when slot updates stop and resume after the stream reconnects.
+
+### Run Bushmaster
+
 From a GitHub checkout with Rust and Cargo installed, build and start Bushmaster:
 
 ```powershell

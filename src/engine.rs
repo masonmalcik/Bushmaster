@@ -7,7 +7,10 @@ use crate::{
 use anyhow::Result;
 use chrono::Utc;
 use std::{sync::Arc, time::Duration};
-use tokio::{sync::RwLock, time};
+use tokio::{
+    sync::{RwLock, watch},
+    time::Instant,
+};
 use tracing::{info, warn};
 
 pub struct ArbitrageEngine<M> {
@@ -23,14 +26,25 @@ impl<M: MarketData> ArbitrageEngine<M> {
             state,
         }
     }
-    pub async fn run(self) -> Result<()> {
-        let mut ticker = time::interval(Duration::from_millis(
-            self.settings.trading.poll_interval_ms,
-        ));
-        ticker.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+    pub async fn run(self, mut slots: watch::Receiver<Option<(u64, Instant)>>) -> Result<()> {
+        let interval = Duration::from_millis(self.settings.trading.poll_interval_ms);
+        let mut last_scan = None;
+        let mut last_slot = 0;
         let mut consecutive_errors = 0;
         loop {
-            ticker.tick().await;
+            slots.changed().await?;
+            let Some((slot, received)) = *slots.borrow_and_update() else {
+                continue;
+            };
+            let now = Instant::now();
+            if slot <= last_slot
+                || now - received > Duration::from_secs(5)
+                || last_scan.is_some_and(|previous| now - previous < interval)
+            {
+                continue;
+            }
+            last_slot = slot;
+            last_scan = Some(now);
             for pair in &self.settings.markets {
                 match self.scan(pair).await {
                     Ok(Some(op)) => {

@@ -19,6 +19,10 @@ excluded_dexes = []
 # Add public Solana program addresses for future direct integrations.
 # venue_name = "public-program-address"
 
+[yellowstone]
+endpoint = "https://solana-mainnet.streaming.alchemy.com"
+x_token = ""
+
 [[markets]]
 name = "SOL-USDC"
 input_mint = "So11111111111111111111111111111111111111112"

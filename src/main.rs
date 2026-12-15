@@ -4,6 +4,7 @@ mod health;
 mod market;
 mod preflight;
 mod types;
+mod yellowstone;
 
 use crate::{config::Settings, engine::ArbitrageEngine, health::AppState, market::JupiterMarket};
 use anyhow::Result;
@@ -43,8 +44,11 @@ async fn main() -> Result<()> {
     let state = Arc::new(RwLock::new(AppState::new(settings.trading.live)));
     let health_task = tokio::spawn(health::serve(settings.http.bind.clone(), state.clone()));
     let market = JupiterMarket::new(settings.jupiter.clone())?;
+    let feed = yellowstone::SlotFeed::new(&settings.yellowstone)?;
+    let (slots_tx, slots_rx) = tokio::sync::watch::channel(None);
+    tokio::spawn(feed.run(slots_tx));
     let engine = ArbitrageEngine::new(settings, market, state);
-    let engine_task = tokio::spawn(async move { engine.run().await });
+    let engine_task = tokio::spawn(async move { engine.run(slots_rx).await });
     tokio::select! {
         result = engine_task => result??,
         result = health_task => result??,

@@ -9,6 +9,7 @@ pub struct Settings {
     pub http: HttpSettings,
     pub trading: TradingSettings,
     pub jupiter: JupiterSettings,
+    pub yellowstone: YellowstoneSettings,
     #[serde(default)]
     pub program_ids: BTreeMap<String, String>,
     pub markets: Vec<MarketPair>,
@@ -36,6 +37,12 @@ pub struct JupiterSettings {
     pub slippage_bps: u16,
     #[serde(default)]
     pub excluded_dexes: Vec<String>,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct YellowstoneSettings {
+    pub endpoint: String,
+    pub x_token: String,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct MarketPair {
