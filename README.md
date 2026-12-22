@@ -33,6 +33,28 @@ Keep both API keys in the Git-ignored local config. Leave the token blank in `bu
 
 New processed Yellowstone slots trigger scans. `trading.poll_interval_ms` sets the minimum time between scan batches. Jupiter still supplies the quotes. Scans pause when slot updates stop and resume after the stream reconnects.
 
+### Modules and risk policy
+
+- `yellowstone` supplies slot updates and reconnects the stream.
+- `market` abstracts quote providers and implements the Jupiter HTTP adapter.
+- `strategy` validates both swap legs and detects round-trip opportunities.
+- `risk` evaluates estimated net return and tracks failures independently per market.
+- `engine` schedules the strategy based on fresh slots.
+- `monitoring` maintains scan metrics and recent observations. `health` exposes them over HTTP.
+- `preflight` checks a deployed program and simulates a supplied transaction using Solana RPC.
+
+Markets currently start in wrapped SOL, so input amounts, fee estimates, and risk limits use lamports. The strategy subtracts the configured `estimated_base_fee_lamports`, `estimated_priority_fee_lamports`, and `estimated_jito_tip_lamports` from the gross quote return. `profit_bps` represents estimated net profit relative to input. These estimates do not establish actual execution costs or guarantee a profit.
+
+The health endpoint returns HTTP 503 while Yellowstone is disconnected or its last update is more than five seconds old. The scanner exits when any one market reaches its consecutive failure limit. Startup rejects live trading until the contract instruction interface, transaction submission, and persistent execution loss accounting are available.
+
+### Automated checks
+
+```powershell
+cargo fmt -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
 ### Run Bushmaster
 
 From a GitHub checkout with Rust and Cargo installed, build and start Bushmaster:
@@ -56,6 +78,23 @@ Keep the API key in the Git-ignored `bushmaster.toml` and keep that plaintext fi
 Build with `cargo build --release --locked`, then set up Task Scheduler to run `target\release\bushmaster.exe --config bushmaster.toml` at startup. Set the task working directory to the Bushmaster folder. To stop a scheduled instance, select the task and choose **End**. Choose **Disable** to prevent future scheduled launches.
 
 ## Roadmap before live funds
+
+### Deployed execution program
+
+When you have the deployed arbitrage program address, add it under `[execution_program]` in your local `bushmaster.toml`:
+
+```toml
+[execution_program]
+program_id = ""
+```
+
+Use `--check-execution-program` with an RPC endpoint on the deployment cluster to verify that the configured account exists and is executable:
+
+```powershell
+cargo run --release --locked -- --check-execution-program --rpc-url https://your-rpc-endpoint
+```
+
+For an authenticated RPC URL, set `BUSHMASTER_RPC_URL` and omit `--rpc-url`. The check is read-only. Building an instruction requires the program's IDL or equivalent specification, including ordered accounts, signer and writable flags, and encoded parameters. Live execution remains disabled until that interface is integrated.
 
 The scanner exits after five consecutive scan failures by default. Override the threshold with `trading.max_consecutive_scan_errors`.
 

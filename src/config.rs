@@ -12,7 +12,14 @@ pub struct Settings {
     pub yellowstone: YellowstoneSettings,
     #[serde(default)]
     pub program_ids: BTreeMap<String, String>,
+    #[serde(default)]
+    pub execution_program: ExecutionProgramSettings,
     pub markets: Vec<MarketPair>,
+}
+
+#[derive(Clone, Default, Deserialize)]
+pub struct ExecutionProgramSettings {
+    pub program_id: Option<String>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct HttpSettings {
@@ -28,6 +35,12 @@ pub struct TradingSettings {
     pub min_profit_bps: i64,
     pub max_trade_lamports: u64,
     pub max_daily_loss_lamports: u64,
+    #[serde(default = "default_base_fee")]
+    pub estimated_base_fee_lamports: u64,
+    #[serde(default = "default_priority_fee")]
+    pub estimated_priority_fee_lamports: u64,
+    #[serde(default = "default_jito_tip")]
+    pub estimated_jito_tip_lamports: u64,
 }
 #[derive(Clone, Deserialize)]
 pub struct JupiterSettings {
@@ -77,10 +90,24 @@ impl Settings {
             "max_daily_loss_lamports must be positive"
         );
         anyhow::ensure!(
+            settings.jupiter.slippage_bps <= 10_000,
+            "slippage exceeds 10000 bps"
+        );
+        anyhow::ensure!(
             !settings.markets.is_empty(),
             "at least one market is required"
         );
         for market in &settings.markets {
+            anyhow::ensure!(
+                market.input_mint == "So11111111111111111111111111111111111111112",
+                "market {} must start in wrapped SOL for lamport-denominated risk limits",
+                market.name
+            );
+            anyhow::ensure!(
+                market.input_mint != market.output_mint,
+                "market {} must use distinct mints",
+                market.name
+            );
             anyhow::ensure!(market.amount > 0, "{} amount must be positive", market.name);
             anyhow::ensure!(
                 market.amount <= settings.trading.max_trade_lamports,
@@ -97,4 +124,14 @@ fn default_log_filter() -> String {
 
 fn default_error_limit() -> u32 {
     5
+}
+
+fn default_base_fee() -> u64 {
+    5_000
+}
+fn default_priority_fee() -> u64 {
+    10_000
+}
+fn default_jito_tip() -> u64 {
+    1_000
 }

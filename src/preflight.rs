@@ -3,12 +3,7 @@ use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
 pub async fn run(path: &Path, endpoint: &str) -> Result<()> {
-    let url = reqwest::Url::parse(endpoint).map_err(|_| anyhow::anyhow!("invalid RPC URL"))?;
-    let loopback = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    ensure!(
-        url.scheme() == "https" || (loopback && url.scheme() == "http"),
-        "RPC requires HTTPS or a loopback HTTP endpoint"
-    );
+    let (client, url) = rpc_connection(endpoint)?;
     let transaction = tokio::fs::read_to_string(path)
         .await
         .context("read transaction file")?;
@@ -17,10 +12,6 @@ pub async fn run(path: &Path, endpoint: &str) -> Result<()> {
         !transaction.is_empty() && transaction.len() <= 1644,
         "invalid transaction length"
     );
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
-        .build()?;
     let simulation = rpc(
         &client,
         &url,
@@ -54,6 +45,33 @@ pub async fn run(path: &Path, endpoint: &str) -> Result<()> {
         })
     );
     Ok(())
+}
+
+pub async fn check_program(program_id: &str, endpoint: &str) -> Result<()> {
+    let (client, url) = rpc_connection(endpoint)?;
+    let result = rpc(&client, &url, "getAccountInfo", json!([
+        program_id, {"encoding":"base64", "commitment":"finalized", "dataSlice":{"offset":0,"length":0}}
+    ])).await?;
+    ensure!(
+        result.pointer("/value/executable").and_then(Value::as_bool) == Some(true),
+        "execution program is missing or not executable on this RPC cluster"
+    );
+    println!("{}", json!({"program_id": program_id, "executable": true}));
+    Ok(())
+}
+
+fn rpc_connection(endpoint: &str) -> Result<(reqwest::Client, reqwest::Url)> {
+    let url = reqwest::Url::parse(endpoint).map_err(|_| anyhow::anyhow!("invalid RPC URL"))?;
+    let loopback = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    ensure!(
+        url.scheme() == "https" || (loopback && url.scheme() == "http"),
+        "RPC requires HTTPS or a loopback HTTP endpoint"
+    );
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(10))
+        .build()?;
+    Ok((client, url))
 }
 
 async fn rpc(

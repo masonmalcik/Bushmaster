@@ -8,6 +8,10 @@ max_consecutive_scan_errors = 5
 min_profit_bps = 15
 max_trade_lamports = 100000000
 max_daily_loss_lamports = 10000000
+# Conservative scan estimates, in lamports. Actual execution costs may vary.
+estimated_base_fee_lamports = 5000
+estimated_priority_fee_lamports = 10000
+estimated_jito_tip_lamports = 1000
 [jupiter]
 # Set api_key in your local bushmaster.toml.
 # api_key = "your-jupiter-api-key"
@@ -22,6 +26,10 @@ excluded_dexes = []
 [yellowstone]
 endpoint = "https://solana-mainnet.streaming.alchemy.com"
 x_token = ""
+
+[execution_program]
+# Public address of the already deployed arbitrage program.
+program_id = ""
 
 [[markets]]
 name = "SOL-USDC"

@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct Quote {
     #[serde(rename = "inputMint")]
-    pub _input_mint: String,
+    pub input_mint: String,
     #[serde(rename = "inAmount")]
-    pub _in_amount: String,
+    pub in_amount: String,
     #[serde(rename = "outputMint")]
-    pub _output_mint: String,
+    pub output_mint: String,
     pub out_amount: String,
     #[serde(default)]
     #[serde(rename = "priceImpactPct")]
@@ -18,6 +18,7 @@ pub struct Quote {
     pub route_plan: Vec<RouteStep>,
 }
 #[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RouteStep {
     pub swap_info: SwapInfo,
 }
@@ -33,7 +34,9 @@ pub struct Opportunity {
     pub input_amount: u64,
     pub output_amount: u64,
     pub gross_profit: i128,
-    pub profit_bps: i64,
+    pub estimated_cost_lamports: u64,
+    pub estimated_net_profit: i128,
+    pub profit_bps: i128,
     pub outbound_venues: Vec<String>,
     pub return_venues: Vec<String>,
 }

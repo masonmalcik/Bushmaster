@@ -1,11 +1,11 @@
 use crate::{
-    config::Settings,
-    health::AppState,
+    config::{MarketPair, TradingSettings},
     market::MarketData,
-    types::{Opportunity, Quote},
+    monitoring::AppState,
+    risk::CircuitBreaker,
+    strategy::ArbitrageStrategy,
 };
 use anyhow::Result;
-use chrono::Utc;
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{RwLock, watch},
@@ -14,23 +14,30 @@ use tokio::{
 use tracing::{info, warn};
 
 pub struct ArbitrageEngine<M> {
-    settings: Settings,
-    market: M,
+    markets: Vec<MarketPair>,
+    trading: TradingSettings,
+    strategy: ArbitrageStrategy<M>,
     state: Arc<RwLock<AppState>>,
 }
 impl<M: MarketData> ArbitrageEngine<M> {
-    pub fn new(settings: Settings, market: M, state: Arc<RwLock<AppState>>) -> Self {
+    pub fn new(
+        markets: Vec<MarketPair>,
+        trading: TradingSettings,
+        strategy: ArbitrageStrategy<M>,
+        state: Arc<RwLock<AppState>>,
+    ) -> Self {
         Self {
-            settings,
-            market,
+            markets,
+            trading,
+            strategy,
             state,
         }
     }
     pub async fn run(self, mut slots: watch::Receiver<Option<(u64, Instant)>>) -> Result<()> {
-        let interval = Duration::from_millis(self.settings.trading.poll_interval_ms);
+        let interval = Duration::from_millis(self.trading.poll_interval_ms);
         let mut last_scan = None;
         let mut last_slot = 0;
-        let mut consecutive_errors = 0;
+        let mut breaker = CircuitBreaker::new(self.trading.max_consecutive_scan_errors);
         loop {
             slots.changed().await?;
             let Some((slot, received)) = *slots.borrow_and_update() else {
@@ -45,62 +52,34 @@ impl<M: MarketData> ArbitrageEngine<M> {
             }
             last_slot = slot;
             last_scan = Some(now);
-            for pair in &self.settings.markets {
-                match self.scan(pair).await {
+            for (index, pair) in self.markets.iter().enumerate() {
+                if !slots
+                    .borrow()
+                    .is_some_and(|(_, received)| received.elapsed() <= Duration::from_secs(5))
+                {
+                    break;
+                }
+                match self.strategy.scan(pair).await {
                     Ok(Some(op)) => {
-                        consecutive_errors = 0;
+                        breaker.success(index);
                         info!(opportunity = %serde_json::to_string(&op)?, "arbitrage opportunity");
                         self.state.write().await.record_opportunity(op);
                     }
                     Ok(None) => {
-                        consecutive_errors = 0;
+                        breaker.success(index);
                         self.state.write().await.record_scan();
                     }
                     Err(error) => {
                         warn!(market = %pair.name, %error, "market scan failed");
                         self.state.write().await.record_error(error.to_string());
-                        consecutive_errors += 1;
                         anyhow::ensure!(
-                            consecutive_errors < self.settings.trading.max_consecutive_scan_errors,
-                            "scan circuit breaker tripped after {consecutive_errors} consecutive errors"
+                            !breaker.failure(index),
+                            "scan circuit breaker tripped for {}",
+                            pair.name
                         );
                     }
                 }
             }
         }
     }
-    async fn scan(&self, pair: &crate::config::MarketPair) -> Result<Option<Opportunity>> {
-        let outbound = self
-            .market
-            .quote(&pair.input_mint, &pair.output_mint, pair.amount)
-            .await?;
-        let intermediate: u64 = outbound.out_amount.parse()?;
-        let returned = self
-            .market
-            .quote(&pair.output_mint, &pair.input_mint, intermediate)
-            .await?;
-        let final_amount: u64 = returned.out_amount.parse()?;
-        let gross_profit = final_amount as i128 - pair.amount as i128;
-        let profit_bps = ((gross_profit * 10_000) / pair.amount as i128) as i64;
-        if profit_bps < self.settings.trading.min_profit_bps {
-            return Ok(None);
-        }
-        Ok(Some(Opportunity {
-            observed_at: Utc::now(),
-            market: pair.name.clone(),
-            input_amount: pair.amount,
-            output_amount: final_amount,
-            gross_profit,
-            profit_bps,
-            outbound_venues: venues(&outbound),
-            return_venues: venues(&returned),
-        }))
-    }
-}
-fn venues(quote: &Quote) -> Vec<String> {
-    quote
-        .route_plan
-        .iter()
-        .filter_map(|s| s.swap_info.label.clone())
-        .collect()
 }
